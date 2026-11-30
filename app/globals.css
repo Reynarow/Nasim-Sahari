@@ -1,0 +1,195 @@
+/*
+ * استایل‌های سراسری برنامه
+ * ------------------------------------------------------------
+ * Tailwind CSS نسخهٔ ۴ با یک import ساده فعال می‌شود و تنظیمات تم
+ * (مثل فونت پیش‌فرض) داخل بلوک @theme تعریف می‌شوند.
+ */
+@import "tailwindcss";
+
+@theme {
+  /* فونت وزیرمتن که در layout.tsx بارگذاری شده، فونت اصلی کل برنامه است */
+  --font-sans: var(--font-vazirmatn), ui-sans-serif, system-ui, sans-serif;
+
+  /* انیمیشن ظاهر شدن نرم کارت‌ها پس از بارگذاری داده */
+  --animate-fade-in: fade-in 0.5s ease-out both;
+  /* انیمیشن تغییر نرم پس‌زمینه هنگام عوض شدن وضعیت هوا */
+  --animate-bg-in: bg-in 1.2s ease-out both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes bg-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/*
+ * کلاس کمکی «شیشه‌ای» (Glassmorphism)
+ * پس‌زمینهٔ نیمه‌شفاف + محوشدگی پشت عنصر + حاشیهٔ روشن ظریف + سایهٔ نرم.
+ * در همهٔ کارت‌ها از این کلاس استفاده می‌شود تا ظاهر یکدست بماند.
+ */
+@utility glass {
+  background-color: rgb(255 255 255 / 0.13);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  box-shadow:
+    0 8px 32px rgb(0 0 0 / 0.12),
+    inset 0 1px 0 rgb(255 255 255 / 0.15);
+  /* معادل backdrop-blur-md در Tailwind (۱۲ پیکسل)؛ جلوه‌های پشت کارت را محو
+     می‌کند تا متن روی قطره‌های باران یا برف همیشه خوانا بماند.
+     نسخهٔ ‎-webkit-‎ را دستی نمی‌نویسیم: کم‌حجم‌ساز CSS این دو را در هم ادغام
+     می‌کرد و فقط نسخهٔ webkit باقی می‌ماند که کروم و اج آن را نمی‌شناسند.
+     پیشوند لازم برای سافاری را خود Tailwind هنگام build اضافه می‌کند. */
+  backdrop-filter: blur(12px) saturate(140%);
+}
+
+/* ------------------------------------------------------------------------ */
+/*                 انیمیشن‌های لایهٔ جلوه‌های آب‌وهوایی                      */
+/*  همه فقط transform و opacity را تغییر می‌دهند؛ این دو ویژگی روی GPU      */
+/*  پردازش می‌شوند و باعث محاسبهٔ دوبارهٔ چیدمان صفحه نمی‌شوند (۶۰ فریم).   */
+/* ------------------------------------------------------------------------ */
+
+/* حرکت ابر از بیرون لبهٔ چپ تا بیرون لبهٔ راست صفحه */
+@keyframes cloud-drift {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(100vw, 0, 0);
+  }
+}
+
+/* رفت‌وبرگشت آرام نوارهای مه */
+@keyframes fog-sway {
+  from {
+    transform: translate3d(-12%, 0, 0);
+  }
+  to {
+    transform: translate3d(4%, 0, 0);
+  }
+}
+
+/* چرخش بسیار کند پرتوهای خورشید */
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* «نفس کشیدن» آرام هالهٔ خورشید و ماه */
+@keyframes glow-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+/* درخشش کوتاه و چندمرحله‌ای کل صفحه هنگام رعدوبرق */
+@keyframes lightning-flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  4% {
+    opacity: 0.35;
+  }
+  9% {
+    opacity: 0.05;
+  }
+  15% {
+    opacity: 0.28;
+  }
+  32% {
+    opacity: 0;
+  }
+}
+
+/* چشمک زدن خود خط صاعقه؛ کمی بعد از شروع فلش ظاهر و سریع محو می‌شود */
+@keyframes lightning-bolt {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  10% {
+    opacity: 0.2;
+  }
+  16% {
+    opacity: 0.95;
+  }
+  35% {
+    opacity: 0;
+  }
+}
+
+/* مخفی کردن نوار اسکرول افقی در نوار پیش‌بینی ساعتی، با حفظ قابلیت اسکرول */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * فاصله‌گذاری امن (Safe Area)
+ * در حالت نصب‌شده (standalone) و با viewport-fit=cover، صفحه زیر ناچ، نوار
+ * وضعیت و نوار خانهٔ گوشی هم کشیده می‌شود. env(safe-area-inset-*) اندازهٔ
+ * این نواحی را می‌دهد (در دستگاه‌های بدون ناچ صفر است) و ما آن را به
+ * فاصلهٔ معمولی محتوا اضافه می‌کنیم تا هیچ متنی زیر آن‌ها پنهان نشود.
+ */
+@utility safe-area-padding {
+  padding-top: calc(1.5rem + env(safe-area-inset-top));
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  padding-left: calc(1rem + env(safe-area-inset-left));
+  padding-right: calc(1rem + env(safe-area-inset-right));
+
+  /* فاصلهٔ بیشتر در صفحه‌های بزرگ‌تر از ۶۴۰ پیکسل */
+  @media (width >= 40rem) {
+    padding-top: calc(2rem + env(safe-area-inset-top));
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+    padding-left: calc(1.5rem + env(safe-area-inset-left));
+    padding-right: calc(1.5rem + env(safe-area-inset-right));
+  }
+}
+
+html,
+body {
+  min-height: 100%;
+  /* جلوگیری از کشیدگی و «فنری» شدن کل صفحه هنگام اسکرول در حالت اپلیکیشن */
+  overscroll-behavior-y: none;
+}
+
+body {
+  /* رنگ پایه؛ پس‌زمینهٔ پویا روی این رنگ قرار می‌گیرد */
+  background-color: #0f172a;
+  color: #fff;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* کاهش انیمیشن‌ها برای کاربرانی که در سیستم‌عامل این گزینه را فعال کرده‌اند */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<!--
+  صفحهٔ آفلاین
+  ------------------------------------------------------------
+  این صفحه فقط وقتی نمایش داده می‌شود که کاربر آفلاین باشد و نسخهٔ کش‌شده‌ای
+  از صفحهٔ اصلی هم در دسترس نباشد. چون هیچ فایل دیگری در دسترس نیست، همهٔ
+  استایل‌ها داخل همین فایل نوشته شده و از فونت سیستم استفاده می‌شود.
+-->
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>نسیم سحری | آفلاین</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        box-sizing: border-box;
+        font-family: Vazirmatn, Tahoma, system-ui, sans-serif;
+        color: #fff;
+        background: linear-gradient(135deg, #020617, #1e1b4b 60%, #1e3a8a);
+      }
+      .card {
+        max-width: 380px;
+        text-align: center;
+        padding: 32px 28px;
+        border-radius: 24px;
+        background: rgb(255 255 255 / 0.1);
+        border: 1px solid rgb(255 255 255 / 0.2);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+      }
+      img { width: 72px; height: 72px; }
+      h1 { font-size: 20px; margin: 16px 0 8px; }
+      p { margin: 0 0 20px; line-height: 1.9; color: rgb(255 255 255 / 0.8); font-size: 15px; }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        padding: 10px 22px;
+        border-radius: 999px;
+        border: 0;
+        background: rgb(255 255 255 / 0.2);
+      }
+      button:hover { background: rgb(255 255 255 / 0.3); }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img src="/icons/icon.svg" alt="" />
+      <h1>اتصال اینترنت برقرار نیست</h1>
+      <p>برای دریافت اطلاعات هواشناسی به اینترنت نیاز است. لطفاً اتصال خود را بررسی کنید و دوباره تلاش کنید.</p>
+      <!-- بارگذاری دوبارهٔ صفحه؛ اگر اینترنت وصل شده باشد برنامه اجرا می‌شود -->
+      <button type="button" onclick="location.reload()">تلاش دوباره</button>
+    </main>
+  </body>
+</html>
