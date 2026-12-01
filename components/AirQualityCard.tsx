@@ -49,34 +49,33 @@ export default function AirQualityCard({
         {(airQuality.pm25 !== null || airQuality.pm10 !== null) && (
           <div className="flex flex-wrap gap-3 text-xs text-white/75">
             {airQuality.pm25 !== null && (
-              <span className="rounded-xl bg-white/10 px-2.5 py-1">
-                <span dir="ltr" className="font-medium text-white">
-                  PM2.5:
-                </span>{" "}
-                {toFaNumber(airQuality.pm25)} <span dir="ltr">µg/m³</span>
+              <span
+                dir="ltr"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-2.5 py-1"
+              >
+                <span className="font-medium text-white">PM2.5:</span>
+                <span>{toFaNumber(airQuality.pm25)} µg/m³</span>
               </span>
             )}
             {airQuality.pm10 !== null && (
-              <span className="rounded-xl bg-white/10 px-2.5 py-1">
-                <span dir="ltr" className="font-medium text-white">
-                  PM10:
-                </span>{" "}
-                {toFaNumber(airQuality.pm10)} <span dir="ltr">µg/m³</span>
+              <span
+                dir="ltr"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-2.5 py-1"
+              >
+                <span className="font-medium text-white">PM10:</span>
+                <span>{toFaNumber(airQuality.pm10)} µg/m³</span>
               </span>
             )}
           </div>
         )}
       </div>
 
-      {/* نوار طیف کیفیت هوا از پاک (سبز) تا خطرناک (بنفش/قرمز) */}
+      {/* نوار طیف کیفیت هوا از پاک (سبز در راست) تا خطرناک (قرمز در چپ) */}
       <div className="mt-4">
-        <div
-          dir="ltr"
-          className="relative h-2 w-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 via-50% to-rose-500"
-        >
+        <div className="relative h-2 w-full rounded-full bg-gradient-to-l from-emerald-400 via-amber-300 via-50% to-rose-500">
           <span
-            className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-900 bg-white shadow"
-            style={{ left: `${percent}%` }}
+            className="absolute top-1/2 size-3.5 translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-900 bg-white shadow"
+            style={{ right: `${percent}%` }}
           />
         </div>
         <div className="mt-1.5 flex justify-between text-[11px] text-white/55">

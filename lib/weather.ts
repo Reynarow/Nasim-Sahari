@@ -80,6 +80,16 @@ export interface DailyItem {
   weatherCode: number;
   /** بیشترین احتمال بارش در طول روز (درصد) */
   precipitationChance: number | null;
+  /** زمان طلوع آفتاب (ISO به وقت محلی شهر) */
+  sunrise?: string;
+  /** زمان غروب آفتاب (ISO به وقت محلی شهر) */
+  sunset?: string;
+  /** حداکثر سرعت باد در طول روز (کیلومتر/ساعت) */
+  windSpeedMax?: number | null;
+  /** مجموع بارش در طول روز (میلی‌متر) */
+  precipitationSum?: number | null;
+  /** بیشینهٔ شاخص UV در طول روز */
+  uvIndexMax?: number | null;
 }
 
 /** اطلاعات شاخص کیفیت هوا (آلودگی هوا). */
@@ -423,6 +433,11 @@ interface ForecastResponse {
     temperature_2m_min: number[];
     weather_code: number[];
     precipitation_probability_max: (number | null)[];
+    sunrise?: string[];
+    sunset?: string[];
+    wind_speed_10m_max?: (number | null)[];
+    precipitation_sum?: (number | null)[];
+    uv_index_max?: (number | null)[];
   };
 }
 
@@ -504,6 +519,11 @@ export async function fetchWeather(
       "temperature_2m_max",
       "temperature_2m_min",
       "precipitation_probability_max",
+      "sunrise",
+      "sunset",
+      "wind_speed_10m_max",
+      "precipitation_sum",
+      "uv_index_max",
     ].join(","),
     timezone: "auto",
     forecast_days: "7",
@@ -556,6 +576,11 @@ export async function fetchWeather(
     max: data.daily.temperature_2m_max[i],
     weatherCode: data.daily.weather_code[i],
     precipitationChance: data.daily.precipitation_probability_max[i] ?? null,
+    sunrise: data.daily.sunrise?.[i],
+    sunset: data.daily.sunset?.[i],
+    windSpeedMax: data.daily.wind_speed_10m_max?.[i] ?? null,
+    precipitationSum: data.daily.precipitation_sum?.[i] ?? null,
+    uvIndexMax: data.daily.uv_index_max?.[i] ?? null,
   }));
 
   return { current, hourly, daily, timezone: data.timezone, airQuality };
@@ -725,6 +750,16 @@ const faNumber = new Intl.NumberFormat("fa-IR", {
 export function toFaNumber(value: number): string {
   // Math.round(-0.4) مقدار -0 می‌دهد؛ با `|| 0` آن را به صفر معمولی تبدیل می‌کنیم
   return faNumber.format(Math.round(value) || 0);
+}
+
+const faDecimal = new Intl.NumberFormat("fa-IR", {
+  maximumFractionDigits: 1,
+  useGrouping: false,
+});
+
+/** تبدیل عدد به رقم فارسی با حداکثر یک رقم اعشار (برای میزان بارش بر حسب میلی‌متر). */
+export function toFaDecimal(value: number): string {
+  return faDecimal.format(Math.abs(value) < 0.05 ? 0 : value);
 }
 
 /** نمایش دما همراه با علامت درجه، مثل «۲۳°». */
