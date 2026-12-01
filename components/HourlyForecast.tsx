@@ -26,6 +26,7 @@ export default function HourlyForecast({ hours }: { hours: HourlyItem[] }) {
 
       <div
         tabIndex={0}
+        data-no-swipe
         className="no-scrollbar -mx-1 mt-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-1 pb-1 focus-visible:outline-2 focus-visible:outline-white/50 [mask-image:linear-gradient(to_left,black_calc(100%_-_32px),transparent)]"
       >
         {hours.map((hour, index) => {

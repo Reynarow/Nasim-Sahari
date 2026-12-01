@@ -100,8 +100,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // ۲) API پیش‌بینی هوا
-  if (url.hostname === "api.open-meteo.com") {
+  // ۲) API پیش‌بینی هوا و کیفیت هوا
+  if (
+    url.hostname === "api.open-meteo.com" ||
+    url.hostname === "air-quality-api.open-meteo.com"
+  ) {
     event.respondWith(networkFirstApi(request));
     return;
   }

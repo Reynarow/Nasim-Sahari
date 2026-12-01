@@ -50,5 +50,22 @@ export default function manifest(): MetadataRoute.Manifest {
       },
       { src: "/icons/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
     ],
+    // میانبرهای آیکون برنامه (با نگه داشتن انگشت روی آیکون در صفحهٔ اصلی گوشی)
+    shortcuts: [
+      {
+        name: "آب‌وهوای موقعیت من",
+        short_name: "موقعیت من",
+        description: "نمایش آب‌وهوای موقعیت فعلی شما",
+        url: "/?action=locate",
+        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "جست‌وجوی شهر",
+        short_name: "جست‌وجو",
+        description: "جست‌وجوی سریع شهرهای ایران و جهان",
+        url: "/?action=search",
+        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+    ],
   };
 }

@@ -16,6 +16,8 @@ interface SearchBarProps {
   onLocate: () => void;
   /** آیا در حال تشخیص موقعیت مکانی هستیم؟ (برای نمایش حالت بارگذاری دکمه) */
   locating: boolean;
+  /** رفرنس اختیاری برای فوکوس خودکار از طریق میانبرهای اپ */
+  inputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
 /** مدت انتظار پس از آخرین کلید تایپ‌شده، پیش از ارسال درخواست (میلی‌ثانیه) */
@@ -37,6 +39,7 @@ export default function SearchBar({
   onSelect,
   onLocate,
   locating,
+  inputRef: externalInputRef,
 }: SearchBarProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<City[]>([]);
@@ -47,7 +50,8 @@ export default function SearchBar({
   const [activeIndex, setActiveIndex] = useState(-1);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const internalInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = externalInputRef ?? internalInputRef;
   const listId = useId();
 
   const trimmed = query.trim();

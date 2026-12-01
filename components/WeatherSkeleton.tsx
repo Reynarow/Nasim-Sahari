@@ -48,6 +48,16 @@ export default function WeatherSkeleton() {
           ))}
         </div>
 
+        {/* شاخص کیفیت هوا */}
+        <div className="glass rounded-3xl p-5">
+          <div className="flex items-center justify-between">
+            <Bone className="h-5 w-28" />
+            <Bone className="h-6 w-20 rounded-full" />
+          </div>
+          <Bone className="mt-4 h-8 w-24" />
+          <Bone className="mt-4 h-2 w-full rounded-full" />
+        </div>
+
         {/* پیش‌بینی ساعتی */}
         <div className="glass rounded-3xl p-5">
           <Bone className="h-5 w-32" />

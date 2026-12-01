@@ -25,6 +25,7 @@
 
 const GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
+const AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const REVERSE_GEOCODING_URL =
   "https://api.bigdatacloud.net/data/reverse-geocode-client";
 
@@ -66,6 +67,8 @@ export interface HourlyItem {
   temperature: number;
   weatherCode: number;
   isDay: boolean;
+  /** احتمال بارش در آن ساعت (درصد) */
+  precipitationProbability?: number | null;
 }
 
 /** یک روز از پیش‌بینی هفت‌روزه. */
@@ -79,6 +82,16 @@ export interface DailyItem {
   precipitationChance: number | null;
 }
 
+/** اطلاعات شاخص کیفیت هوا (آلودگی هوا). */
+export interface AirQualityData {
+  /** شاخص کیفیت هوا بر اساس استاندارد US AQI (۰ تا ۵۰۰) */
+  aqi: number;
+  /** ذرات معلق ریزتر از ۲.۵ میکرون (میکروگرم بر متر مکعب) */
+  pm25: number | null;
+  /** ذرات معلق ریزتر از ۱۰ میکرون (میکروگرم بر متر مکعب) */
+  pm10: number | null;
+}
+
 /** بستهٔ کامل داده‌ای که صفحه برای نمایش لازم دارد. */
 export interface WeatherData {
   current: CurrentWeather;
@@ -86,6 +99,8 @@ export interface WeatherData {
   daily: DailyItem[];
   /** منطقهٔ زمانی شهر، مثل "Asia/Tehran" */
   timezone: string;
+  /** شاخص کیفیت هوا؛ اگر سرویس در دسترس نباشد null برمی‌گردد */
+  airQuality: AirQualityData | null;
 }
 
 /**
@@ -400,6 +415,7 @@ interface ForecastResponse {
     temperature_2m: number[];
     weather_code: number[];
     is_day: number[];
+    precipitation_probability?: (number | null)[];
   };
   daily: {
     time: string[];
@@ -410,8 +426,49 @@ interface ForecastResponse {
   };
 }
 
+/** شکل خام پاسخ Air Quality API. */
+interface AirQualityResponse {
+  current?: {
+    us_aqi?: number | null;
+    pm2_5?: number | null;
+    pm10?: number | null;
+  };
+}
+
 /**
- * دریافت کامل اطلاعات آب‌وهوای یک مکان: وضعیت فعلی، ۲۴ ساعت آینده و ۷ روز.
+ * دریافت شاخص کیفیت هوا (AQI و ذرات معلق) به صورت هم‌زمان و بدون مسدود کردن برنامه.
+ * اگر این سرویس به هر دلیل در دسترس نباشد، null برمی‌گرداند تا نمایش آب‌وهوا متوقف نشود.
+ */
+async function fetchAirQuality(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<AirQualityData | null> {
+  try {
+    const params = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+      current: ["us_aqi", "pm2_5", "pm10"].join(","),
+    });
+    const data = await fetchJson<AirQualityResponse>(
+      `${AIR_QUALITY_URL}?${params}`,
+      signal,
+    );
+    const aqi = data.current?.us_aqi;
+    if (typeof aqi !== "number") return null;
+    return {
+      aqi,
+      pm25: typeof data.current?.pm2_5 === "number" ? data.current.pm2_5 : null,
+      pm10: typeof data.current?.pm10 === "number" ? data.current.pm10 : null,
+    };
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    return null;
+  }
+}
+
+/**
+ * دریافت کامل اطلاعات آب‌وهوای یک مکان: وضعیت فعلی، ۲۴ ساعت آینده، ۷ روز و کیفیت هوا.
  *
  * نکتهٔ مهم: پارامتر `timezone=auto` باعث می‌شود همهٔ زمان‌ها به وقت محلی
  * خود شهر برگردند (نه وقت مرورگر کاربر). به همین دلیل در تمام برنامه زمان‌ها
@@ -436,7 +493,12 @@ export async function fetchWeather(
       "weather_code",
       "is_day",
     ].join(","),
-    hourly: ["temperature_2m", "weather_code", "is_day"].join(","),
+    hourly: [
+      "temperature_2m",
+      "weather_code",
+      "is_day",
+      "precipitation_probability",
+    ].join(","),
     daily: [
       "weather_code",
       "temperature_2m_max",
@@ -448,10 +510,10 @@ export async function fetchWeather(
     wind_speed_unit: "kmh",
   });
 
-  const data = await fetchJson<ForecastResponse>(
-    `${FORECAST_URL}?${params}`,
-    signal,
-  );
+  const [data, airQuality] = await Promise.all([
+    fetchJson<ForecastResponse>(`${FORECAST_URL}?${params}`, signal),
+    fetchAirQuality(latitude, longitude, signal),
+  ]);
 
   const c = data.current;
   const current: CurrentWeather = {
@@ -483,6 +545,8 @@ export async function fetchWeather(
       temperature: data.hourly.temperature_2m[startIndex + i],
       weatherCode: data.hourly.weather_code[startIndex + i],
       isDay: data.hourly.is_day[startIndex + i] === 1,
+      precipitationProbability:
+        data.hourly.precipitation_probability?.[startIndex + i] ?? null,
     }));
 
   // --- پیش‌بینی روزانه ---
@@ -494,7 +558,68 @@ export async function fetchWeather(
     precipitationChance: data.daily.precipitation_probability_max[i] ?? null,
   }));
 
-  return { current, hourly, daily, timezone: data.timezone };
+  return { current, hourly, daily, timezone: data.timezone, airQuality };
+}
+
+/** پیش‌نمایش کوتاه آب‌وهوای یک شهر برای نمایش در نوار شهرهای محبوب. */
+export interface CityPreview {
+  temperature: number;
+  weatherCode: number;
+  isDay: boolean;
+}
+
+/**
+ * دریافت هم‌زمان پیش‌نمایش دما و وضعیت فعلی برای فهرستی از شهرهای محبوب.
+ * Open-Meteo با دریافت مختصاتِ جداشده با ویرگول، همه را در یک درخواست برمی‌گرداند.
+ */
+export async function fetchCityPreviews(
+  cities: City[],
+  signal?: AbortSignal,
+): Promise<Record<string, CityPreview>> {
+  if (cities.length === 0) return {};
+
+  try {
+    const params = new URLSearchParams({
+      latitude: cities.map((c) => c.latitude).join(","),
+      longitude: cities.map((c) => c.longitude).join(","),
+      current: ["temperature_2m", "weather_code", "is_day"].join(","),
+    });
+
+    type SinglePreview = {
+      current?: {
+        temperature_2m?: number;
+        weather_code?: number;
+        is_day?: number;
+      };
+    };
+
+    const raw = await fetchJson<SinglePreview | SinglePreview[]>(
+      `${FORECAST_URL}?${params}`,
+      signal,
+    );
+    const list = Array.isArray(raw) ? raw : [raw];
+    const result: Record<string, CityPreview> = {};
+
+    cities.forEach((city, idx) => {
+      const c = list[idx]?.current;
+      if (
+        c &&
+        typeof c.temperature_2m === "number" &&
+        typeof c.weather_code === "number"
+      ) {
+        result[city.id] = {
+          temperature: c.temperature_2m,
+          weatherCode: c.weather_code,
+          isDay: c.is_day === 1,
+        };
+      }
+    });
+
+    return result;
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    return {};
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -699,4 +824,177 @@ export function describePressure(pressure: number): string {
   if (pressure < 1000) return "کم‌فشار";
   if (pressure > 1025) return "پرفشار";
   return "نرمال";
+}
+
+/**
+ * قالب‌بندی زمان نسبی به فارسی (مثلاً «لحظاتی پیش»، «۲۵ دقیقه پیش»، «۳ ساعت پیش»).
+ * برای نمایش زمان آخرین به‌روزرسانی داده‌های کش‌شده در حالت آفلاین.
+ */
+export function formatRelativeTime(timestamp: number): string {
+  const diffMinutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (diffMinutes < 1) return "لحظاتی پیش";
+  if (diffMinutes < 60) return `${toFaNumber(diffMinutes)} دقیقه پیش`;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${toFaNumber(diffHours)} ساعت پیش`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${toFaNumber(diffDays)} روز پیش`;
+}
+
+/** دسته‌بندی شاخص کیفیت هوا (US AQI) همراه با برچسب فارسی و رنگ وضعیت. */
+export function describeAirQuality(aqi: number): {
+  label: string;
+  badgeClass: string;
+} {
+  if (aqi <= 50) {
+    return {
+      label: "پاک",
+      badgeClass: "bg-emerald-400/20 text-emerald-200 border-emerald-300/30",
+    };
+  }
+  if (aqi <= 100) {
+    return {
+      label: "قابل قبول",
+      badgeClass: "bg-amber-400/20 text-amber-200 border-amber-300/30",
+    };
+  }
+  if (aqi <= 150) {
+    return {
+      label: "ناسالم برای گروه‌های حساس",
+      badgeClass: "bg-orange-400/20 text-orange-200 border-orange-300/30",
+    };
+  }
+  if (aqi <= 200) {
+    return {
+      label: "ناسالم",
+      badgeClass: "bg-rose-500/25 text-rose-200 border-rose-300/30",
+    };
+  }
+  if (aqi <= 300) {
+    return {
+      label: "بسیار ناسالم",
+      badgeClass: "bg-purple-500/25 text-purple-200 border-purple-300/30",
+    };
+  }
+  return {
+    label: "خطرناک",
+    badgeClass: "bg-red-700/35 text-red-200 border-red-400/40",
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                       هشدارهای هوشمند و توصیه‌های روزمره                     */
+/* -------------------------------------------------------------------------- */
+
+export type SmartTipKind = "aqi" | "umbrella" | "sun" | "wind" | "temp" | "swing";
+
+export interface SmartTip {
+  id: string;
+  kind: SmartTipKind;
+  level: "warning" | "info";
+  message: string;
+}
+
+/**
+ * تولید فهرست هشدارها و توصیه‌های هوشمند روزمره بر اساس داده‌های لحظه‌ای و پیش‌بینی.
+ * اگر هیچ شرط خاصی برقرار نباشد، آرایهٔ خالی برمی‌گردد تا بنر الکی فضا اشغال نکند.
+ */
+export function getSmartTips(weather: WeatherData): SmartTip[] {
+  const tips: SmartTip[] = [];
+  const { current, hourly, daily, airQuality } = weather;
+
+  // ۱) هشدار آلودگی هوا
+  if (airQuality && airQuality.aqi > 150) {
+    tips.push({
+      id: "aqi-high",
+      kind: "aqi",
+      level: "warning",
+      message: `کیفیت هوا ناسالم است (AQI: ${toFaNumber(airQuality.aqi)})؛ از فعالیت طولانی در فضای باز خودداری کنید.`,
+    });
+  } else if (airQuality && airQuality.aqi > 100) {
+    tips.push({
+      id: "aqi-sensitive",
+      kind: "aqi",
+      level: "warning",
+      message: `کیفیت هوا برای گروه‌های حساس ناسالم است (AQI: ${toFaNumber(airQuality.aqi)}).`,
+    });
+  }
+
+  // ۲) احتمال بارش در ساعت‌های آینده (یا بارش فعلی)
+  const isRainNow = getPrecipitationIntensity(current.weatherCode) > 0;
+  if (isRainNow) {
+    tips.push({
+      id: "rain-now",
+      kind: "umbrella",
+      level: "info",
+      message: "هم‌اکنون بارش در جریان است؛ چتر و لباس مناسب فراموش نشود.",
+    });
+  } else {
+    const nextRain = hourly.slice(1, 13).find(
+      (h) =>
+        getPrecipitationIntensity(h.weatherCode) > 0 ||
+        (h.precipitationProbability ?? 0) >= 45,
+    );
+    if (nextRain) {
+      const hourNum = Number(nextRain.time.slice(11, 13));
+      tips.push({
+        id: "rain-upcoming",
+        kind: "umbrella",
+        level: "info",
+        message: `احتمال بارش از ساعت ${toFaNumber(hourNum)}؛ چتر فراموش نشود.`,
+      });
+    }
+  }
+
+  // ۳) شاخص UV بالا در طول روز
+  if (current.isDay && current.uvIndex >= 6) {
+    tips.push({
+      id: "uv-high",
+      kind: "sun",
+      level: "warning",
+      message: "شاخص UV بالاست؛ استفاده از ضدآفتاب و عینک آفتابی توصیه می‌شود.",
+    });
+  }
+
+  // ۴) وزش باد شدید
+  if (current.windSpeed >= 35) {
+    tips.push({
+      id: "wind-strong",
+      kind: "wind",
+      level: "warning",
+      message: `وزش باد شدید (${toFaNumber(current.windSpeed)} کیلومتر/ساعت)؛ هنگام تردد احتیاط کنید.`,
+    });
+  }
+
+  // ۵) دمای بسیار سرد یا بسیار گرم
+  if (current.temperature <= 2) {
+    tips.push({
+      id: "temp-cold",
+      kind: "temp",
+      level: "warning",
+      message: "هوا بسیار سرد و نزدیک به یخبندان است؛ لباس گرم بپوشید.",
+    });
+  } else if (current.temperature >= 37) {
+    tips.push({
+      id: "temp-hot",
+      kind: "temp",
+      level: "warning",
+      message: "گرمای شدید هوا؛ نوشیدن آب کافی و ماندن در سایه را فراموش نکنید.",
+    });
+  }
+
+  // ۶) اختلاف دمای شدید شب و روز
+  const today = daily[0];
+  if (today) {
+    const diff = Math.round(today.max - today.min);
+    if (diff >= 10) {
+      tips.push({
+        id: "temp-swing",
+        kind: "swing",
+        level: "info",
+        message: `اختلاف دمای شدید شب و روز (${toFaNumber(diff)} درجه)؛ لباس چندلایه همراه داشته باشید.`,
+      });
+    }
+  }
+
+  return tips;
 }
