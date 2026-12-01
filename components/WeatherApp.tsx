@@ -130,6 +130,8 @@ export default function WeatherApp() {
    * «اجازه» بزند)، نباید شهری را که کاربر در این فاصله انتخاب کرده عوض کند.
    */
   const userPickedCityRef = useRef(false);
+  /** شمارندهٔ درخواست‌های موقعیت‌یابی تا درخواست دستی همیشه بر درخواست خودکار اولویت داشته باشد */
+  const locateSeqRef = useRef(0);
 
   /**
    * گرفتن موقعیت کاربر، یافتن نام شهر و دریافت آب‌وهوای آن.
@@ -139,16 +141,23 @@ export default function WeatherApp() {
    */
   const locateUser = useCallback(
     async (silent: boolean): Promise<boolean> => {
-      setLocating(true);
-      if (!silent) setLocationError(null);
+      const seq = ++locateSeqRef.current;
+      // فقط در حالت دستی دکمه را در وضعیت بارگذاری می‌گذاریم تا درخواست خودکار دکمهٔ دستی را قفل نکند
+      if (!silent) {
+        setLocating(true);
+        setLocationError(null);
+      }
       try {
         const { latitude, longitude } = await getBrowserLocation();
+        if (seq !== locateSeqRef.current) return false;
         if (silent && userPickedCityRef.current) return false;
         const place = await reverseGeocode(latitude, longitude);
+        if (seq !== locateSeqRef.current) return false;
         if (silent && userPickedCityRef.current) return false;
         await loadWeather(place);
         return true;
       } catch (err) {
+        if (seq !== locateSeqRef.current) return false;
         // در حالت خودکار، رد شدن مجوز خطا حساب نمی‌شود؛ همان تهران نمایش داده می‌شود
         if (!silent) {
           setLocationError(
@@ -157,7 +166,9 @@ export default function WeatherApp() {
         }
         return false;
       } finally {
-        setLocating(false);
+        if (!silent && seq === locateSeqRef.current) {
+          setLocating(false);
+        }
       }
     },
     [loadWeather],

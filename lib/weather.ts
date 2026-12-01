@@ -250,12 +250,19 @@ export async function reverseGeocode(
       longitude: String(longitude),
       localityLanguage: "fa",
     });
-    const data = await fetchJson<{
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    let data: {
       city?: string;
       locality?: string;
       principalSubdivision?: string;
       countryName?: string;
-    }>(`${REVERSE_GEOCODING_URL}?${params}`);
+    };
+    try {
+      data = await fetchJson(`${REVERSE_GEOCODING_URL}?${params}`, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
 
     const name = cleanText(data.city) || cleanText(data.locality);
     if (!name) return fallback;
@@ -292,52 +299,82 @@ export async function getLocationPermission(): Promise<
   }
 }
 
+function requestPosition(options: PositionOptions): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
 /**
  * موقعیت فعلی کاربر را از طریق Geolocation API مرورگر می‌گیرد.
+ * ابتدا با دقت معمولی و سریع تلاش می‌کند و در صورت نبود موقعیت شبکه‌ای یا
+ * اتمام زمان، یک بار با دقت بالا (GPS) امتحان می‌کند.
  * خطاهای مرورگر به پیام‌های فارسی قابل‌فهم تبدیل می‌شوند.
  */
-export function getBrowserLocation(): Promise<{
+export async function getBrowserLocation(): Promise<{
   latitude: number;
   longitude: number;
 }> {
-  return new Promise((resolve, reject) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      reject(
-        new WeatherError(
-          "مرورگر شما از تشخیص موقعیت مکانی پشتیبانی نمی‌کند.",
-          "location",
-        ),
-      );
-      return;
-    }
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    throw new WeatherError(
+      "مرورگر شما از تشخیص موقعیت مکانی پشتیبانی نمی‌کند.",
+      "location",
+    );
+  }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) =>
-        resolve({
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    throw new WeatherError(
+      "تشخیص موقعیت مکانی فقط در اتصال امن (HTTPS) فعال است.",
+      "location",
+    );
+  }
+
+  try {
+    const position = await requestPosition({
+      enableHighAccuracy: false,
+      timeout: 8000,
+      maximumAge: 300000,
+    });
+    return {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+    };
+  } catch (err) {
+    const geoErr = err as GeolocationPositionError;
+    // اگر مشکل از رد دسترسی نباشد (مثلاً نبود موقعیت شبکه یا تایم‌اوت)، با GPS دقیق‌تر تلاش می‌کنیم
+    if (
+      geoErr &&
+      (geoErr.code === geoErr.POSITION_UNAVAILABLE || geoErr.code === geoErr.TIMEOUT)
+    ) {
+      try {
+        const position = await requestPosition({
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 60000,
+        });
+        return {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
-        }),
-      (error) => {
-        // نگاشت کدهای خطای استاندارد Geolocation به پیام فارسی
-        const messages: Record<number, string> = {
-          [error.PERMISSION_DENIED]:
-            "اجازهٔ دسترسی به موقعیت مکانی داده نشد. لطفاً از تنظیمات مرورگر دسترسی را فعال کنید.",
-          [error.POSITION_UNAVAILABLE]:
-            "موقعیت مکانی شما در حال حاضر قابل تشخیص نیست.",
-          [error.TIMEOUT]:
-            "زمان تشخیص موقعیت مکانی به پایان رسید. لطفاً دوباره تلاش کنید.",
         };
-        reject(
-          new WeatherError(
-            messages[error.code] ?? "خطا در دریافت موقعیت مکانی.",
-            "location",
-          ),
-        );
-      },
-      // دقت متوسط کافی است و سریع‌تر پاسخ می‌دهد؛ موقعیت تا ۱۰ دقیقه کش می‌شود
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
-    );
-  });
+      } catch (retryErr) {
+        return mapGeolocationError(retryErr as GeolocationPositionError);
+      }
+    }
+    return mapGeolocationError(geoErr);
+  }
+}
+
+function mapGeolocationError(error: GeolocationPositionError): never {
+  // نگاشت کدهای خطای استاندارد Geolocation به پیام فارسی
+  const messages: Record<number, string> = {
+    1: "اجازهٔ دسترسی به موقعیت مکانی داده نشد. لطفاً از تنظیمات مرورگر یا گوشی دسترسی را فعال کنید.",
+    2: "موقعیت مکانی شما در حال حاضر قابل تشخیص نیست. لطفاً روشن بودن GPS گوشی را بررسی کنید.",
+    3: "زمان تشخیص موقعیت مکانی به پایان رسید. لطفاً دوباره تلاش کنید.",
+  };
+  throw new WeatherError(
+    messages[error?.code] ?? "خطا در دریافت موقعیت مکانی.",
+    "location",
+  );
 }
 
 /* -------------------------------------------------------------------------- */
