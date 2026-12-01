@@ -27,6 +27,35 @@ import {
 /** وضعیت کلی بارگذاری داده‌ها */
 type Status = "loading" | "success" | "error";
 
+/** کلید ذخیرهٔ آخرین شهر در localStorage برای بارگذاری فوری در مراجعات بعدی */
+const LAST_CITY_KEY = "nasim-last-city";
+
+function readSavedCity(): City | null {
+  try {
+    const raw = localStorage.getItem(LAST_CITY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<City>;
+    if (
+      typeof parsed?.name === "string" &&
+      typeof parsed?.latitude === "number" &&
+      typeof parsed?.longitude === "number"
+    ) {
+      return parsed as City;
+    }
+  } catch {
+    // خطای دسترسی یا JSON نامعتبر را نادیده می‌گیریم
+  }
+  return null;
+}
+
+function saveCity(city: City) {
+  try {
+    localStorage.setItem(LAST_CITY_KEY, JSON.stringify(city));
+  } catch {
+    // در حالت Private Browsing ممکن است localStorage در دسترس نباشد
+  }
+}
+
 /** آدرس مخزن کد پروژه در گیت‌هاب (در پانویس نمایش داده می‌شود) */
 const GITHUB_URL = "https://github.com/Reynarow/Nasim-Sahari";
 
@@ -100,21 +129,26 @@ export default function WeatherApp() {
   const abortRef = useRef<AbortController | null>(null);
 
   /** دریافت آب‌وهوای یک شهر و به‌روزرسانی وضعیت‌ها. */
-  const loadWeather = useCallback(async (target: City) => {
+  const loadWeather = useCallback(async (target: City, background = false) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
     setCity(target);
-    setStatus("loading");
-    setError(null);
+    if (!background) {
+      setStatus("loading");
+      setError(null);
+    }
 
     try {
       const data = await fetchWeather(target.latitude, target.longitude, controller.signal);
       setWeather(data);
       setStatus("success");
+      setError(null);
+      saveCity(target);
     } catch (err) {
       if (isAbortError(err)) return; // درخواست جدیدتری جایگزین این یکی شده
+      if (background) return; // در به‌روزرسانی پس‌زمینه، داده‌های قبلی را خراب نمی‌کنیم
       setError(
         err instanceof WeatherError
           ? err
@@ -154,7 +188,7 @@ export default function WeatherApp() {
         const place = await reverseGeocode(latitude, longitude);
         if (seq !== locateSeqRef.current) return false;
         if (silent && userPickedCityRef.current) return false;
-        await loadWeather(place);
+        await loadWeather(place, silent);
         return true;
       } catch (err) {
         if (seq !== locateSeqRef.current) return false;
@@ -175,31 +209,25 @@ export default function WeatherApp() {
   );
 
   /*
-   * ---------- بارگذاری اولیه: اول موقعیت کاربر، در غیر این صورت تهران ----------
-   * بسته به وضعیت مجوز موقعیت مکانی:
-   *   • granted (قبلاً اجازه داده)  → مستقیم آب‌وهوای موقعیت کاربر؛ اگر
-   *     موقعیت‌یابی شکست بخورد، تهران.
-   *   • prompt (هنوز سؤال نشده)     → تهران فوراً نمایش داده می‌شود تا کاربر
-   *     پشت پنجرهٔ مجوز منتظر نماند؛ هم‌زمان مجوز درخواست می‌شود و اگر کاربر
-   *     اجازه داد، صفحه به موقعیت او تغییر می‌کند.
-   *   • denied / unsupported        → فقط تهران.
+   * ---------- بارگذاری اولیه: نمایش فوری + به‌روزرسانی موقعیت در پس‌زمینه ----------
+   * برای اینکه کاربر روی موبایل معطل GPS (که گاهی ۸ تا ۱۰ ثانیه طول می‌کشد) نماند،
+   * بلافاصله آخرین شهر ذخیره‌شده (یا تهران) را بارگذاری می‌کنیم و هم‌زمان در
+   * پس‌زمینه وضعیت مجوز و موقعیت مکانی را می‌گیریم.
    */
   useEffect(() => {
     // در حالت Strict Mode این افکت دو بار اجرا می‌شود؛ این پرچم اجرای اول را بی‌اثر می‌کند
     let cancelled = false;
 
+    const initialCity = readSavedCity() ?? DEFAULT_CITY;
+    loadWeather(initialCity);
+
     (async () => {
       const permission = await getLocationPermission();
       if (cancelled) return;
 
-      if (permission === "granted") {
-        const found = await locateUser(true);
-        if (!found && !cancelled && !userPickedCityRef.current) loadWeather(DEFAULT_CITY);
-        return;
+      if (permission === "granted" || permission === "prompt") {
+        locateUser(true);
       }
-
-      loadWeather(DEFAULT_CITY);
-      if (permission === "prompt") locateUser(true);
     })();
 
     return () => {
